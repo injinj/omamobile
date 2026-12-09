@@ -59,6 +59,13 @@
 # effect), and only after `packages/linux-omamobile/stage --verify` confirms
 # the staged build is a kernel-<date> tag on the published omamobile branch.
 #
+# modemmanager is built from upstream git (gitlab.freedesktop.org), pinned by
+# commit and checksum, and stays off the daily build until the maintainer has
+# reviewed it: built only when named, like the kernel. omamobile-device-ingot
+# depends on it, and the container installs a package's dependencies before
+# building it, so name modemmanager first. out/repo keeps what a named run
+# built.
+#
 # A device package that ships boot files (its install reads
 # OMAMOBILE_BOOT_FILES) refuses to build without its boot-files/; before it
 # is built here, tools/stage-boot-files --check must find them matching this
@@ -81,7 +88,8 @@ SLOW=(mesa hyprland libcamera)
 # whose kernel is outside linux-omamobile too. lpac is a new upstream
 # source, opt-in until the maintainer takes it into the nightly (#1312):
 # only an owner who wants omamobile-esim builds and installs it.
-NAMED_ONLY=(linux-omamobile omamobile-device-achilles6 qrtr pd-mapper rmtfs tqftpserv hexagonrpc omamobile-device-r8q omamobile-llama omamobile-ai omamobile-device-gta7litewifi lpac omamobile-device-mustang omamobile-device-rango omamobile-device-ingot)
+# modemmanager awaits review (#931); omamobile-device-ingot needs it.
+NAMED_ONLY=(linux-omamobile omamobile-device-achilles6 qrtr pd-mapper rmtfs tqftpserv hexagonrpc omamobile-device-r8q omamobile-llama omamobile-ai omamobile-device-gta7litewifi lpac omamobile-device-mustang omamobile-device-rango omamobile-device-ingot modemmanager)
 repo=out/repo/aarch64
 # Exit 3 means exactly "built and signed everything but the skipped device
 # packages", which <repo>/../.skipped then lists: any other exit with 3 (a
