@@ -29,6 +29,9 @@ echo "chroot $*" >> "${STUB_LOG}"
 [ "${STUB_FAIL:-0}" != 1 ] || [ "$2" != stop ]
 EOF
 chmod +x "$tmp/stub"
+# The Pixels' start-script branches: never the device's QMI LOC opt-in, even
+# where its device package is installed (a build on the phone)
+export OMAMOBILE_GNSS_QMI_LOC_CONF="$tmp/no-qmi-loc.conf"
 run_start() { # $1 dt dir, $2 fake unix table
   STUB_LOG="$tmp/log" OMAMOBILE_DT="$1" OMAMOBILE_GNSS_CLIENT="${TEST_CLIENT-$tmp/stub}" INVOCATION_ID="${TEST_INVOCATION_ID-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}" \
     SERVICE_RESULT="${TEST_SERVICE_RESULT:-success}" MAINPID="${TEST_MAINPID-123}" STUB_FAIL="${TEST_STUB_FAIL:-0}" bash -c '

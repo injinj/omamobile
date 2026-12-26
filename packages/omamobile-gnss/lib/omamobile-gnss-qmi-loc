@@ -65,6 +65,18 @@ IND_FIX_SESSION_STATE = 0x2C
 INJECT_UTC_TIME = 0x38
 SET_ENGINE_LOCK = 0x3A
 GET_ENGINE_LOCK = 0x3B
+SET_CONSTELL_REPORT = 0x88  # which constellations' SVs the SV report lists
+REG_MASTER_CLIENT = 0xBA
+
+ERR_INVALID_ARGUMENT = 48
+# Newer engines (the Solana Saga's SM8475) refuse a bare event registration
+# with InvalidArgument: they want the client named and typed, as the stock
+# HAL registers ("HAL", "MHAL", type 1), its master-client key, and the
+# constellations to list in the SV report, which is empty otherwise.
+CLIENT_NAME = b"MHAL"
+CLIENT_TYPE = 1
+MASTER_KEY = 0xBAABCDEF
+CONSTELLATIONS = 0x3F  # GPS, GLONASS, BDS, Galileo, QZSS, SBAS
 
 EV_POSITION = 0x01
 EV_SV_INFO = 0x02
@@ -283,14 +295,18 @@ def position_sentences(p, now_ms=None):
 
 def parse_svs(tl):
     """[(system, svid, status, elevation, azimuth, snr)] from an SV report."""
-    raw = tl.get(0x10) or b""
+    # 0x10 has 28-byte entries; newer engines leave it out and send 0x11,
+    # whose entries carry one more byte at the end (same leading fields)
+    raw, size = tl.get(0x10) or b"", 28
+    if not raw:
+        raw, size = tl.get(0x11) or b"", 29
     if not raw:
         return []
     n = raw[0]
     out = []
     for i in range(n):
-        off = 1 + i * 28
-        if off + 28 > len(raw):
+        off = 1 + i * size
+        if off + size > len(raw):
             break
         _valid, system, svid, _health, status, _info, el, az, snr = struct.unpack_from("<IIHBIBfff", raw, off)
         out.append((system, svid, status, el, az, snr))
@@ -476,10 +492,30 @@ class Daemon:
         now = int(time.time() * 1000)
         self.loc.send(INJECT_UTC_TIME, tlv(1, struct.pack("<Q", now)) + tlv(2, struct.pack("<I", 1000)))
 
-    def start_session(self):
+    def register_events(self):
         resp, _ = self.loc.call(REG_EVENTS, tlv(1, struct.pack("<Q", EVENTS)))
-        if resp is None or not qmi_result(resp)[0]:
-            raise RuntimeError(f"registering for LOC events failed ({qmi_result(resp or {})[1]})")
+        ok, err = qmi_result(resp or {})
+        if ok:
+            return
+        if err != ERR_INVALID_ARGUMENT:
+            raise RuntimeError(f"registering for LOC events failed ({err})")
+        # Register as the stock HAL does: a named client with no events,
+        # the master-client key, the SV report's constellations, then the
+        # events, still named
+        client = tlv(0x10, CLIENT_NAME) + tlv(0x11, struct.pack("<I", CLIENT_TYPE)) + tlv(0x12, b"\0")
+        self.loc.call(REG_EVENTS, tlv(1, struct.pack("<Q", 0)) + client)
+        resp, _ = self.loc.call(REG_MASTER_CLIENT, tlv(1, struct.pack("<I", MASTER_KEY)))
+        if not qmi_result(resp or {})[0]:
+            log(f"master-client registration refused ({qmi_result(resp or {})[1]}); going on")
+        self.loc.call(SET_CONSTELL_REPORT, tlv(0x10, struct.pack("<Q", CONSTELLATIONS)) + tlv(0x11, struct.pack("<Q", 0)))
+        resp, _ = self.loc.call(REG_EVENTS, tlv(1, struct.pack("<Q", EVENTS)) + client)
+        ok, err = qmi_result(resp or {})
+        if not ok:
+            raise RuntimeError(f"registering for LOC events failed, also as a named client ({err})")
+        log("registered for LOC events as a named client (the engine refused a bare registration)")
+
+    def start_session(self):
+        self.register_events()
         self.do_inject_time()
         body = (tlv(1, bytes([SESSION_ID])) + tlv(0x10, struct.pack("<I", FIX_PERIODIC))
                 + tlv(0x11, struct.pack("<I", ACCURACY_HIGH)) + tlv(0x12, struct.pack("<I", INTERMEDIATE_ON))

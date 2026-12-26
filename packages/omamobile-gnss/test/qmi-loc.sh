@@ -158,6 +158,49 @@ assert q.nv_not_read_only(root) == ["modemst2 (sda3) is not read-only (ro ?)"], 
 sysfs(); os.makedirs(f"{root}/sdb1")
 open(f"{root}/sdb1/uevent", "w").write("PARTNAME=fsg\n"); open(f"{root}/sdb1/ro", "w").write("0\n")
 assert q.nv_not_read_only(root) == ["fsg (sdb1) is not read-only (ro 0)"], q.nv_not_read_only(root)
+# Event registration: a bare one where the engine takes it (one message);
+# where it answers InvalidArgument, the stock HAL's named registration, the
+# master-client key and the SV constellations, then the events again named.
+class RegLoc:
+    def __init__(self, bare_ok):
+        self.bare_ok, self.sent = bare_ok, []
+    def call(self, msg, body=b"", ind=None, timeout=5.0):
+        tl = q.parse_tlvs(body)
+        self.sent.append((msg, tl))
+        named = tl.get(0x10) == q.CLIENT_NAME and tl.get(0x11) == struct.pack("<I", 1)
+        err = 0 if msg != q.REG_EVENTS or self.bare_ok or named else 48
+        return q.parse_tlvs(q.tlv(2, struct.pack("<HH", 0 if err == 0 else 1, err))), None
+def register(bare_ok):
+    loc = RegLoc(bare_ok)
+    e, sys.stderr = sys.stderr, io.StringIO()
+    try:
+        q.Daemon("/nonexistent", False, False, sysblock=root, loc=loc).register_events()
+    finally:
+        sys.stderr = e
+    return loc.sent
+sent = register(True)
+assert [m for m, _ in sent] == [q.REG_EVENTS] and 0x10 not in sent[0][1], sent
+sent = register(False)
+assert [m for m, _ in sent] == [q.REG_EVENTS, q.REG_EVENTS, q.REG_MASTER_CLIENT, q.SET_CONSTELL_REPORT, q.REG_EVENTS], sent
+assert sent[1][1][1] == struct.pack("<Q", 0) and sent[1][1][0x10] == b"MHAL", sent[1]
+assert sent[2][1][1] == struct.pack("<I", 0xBAABCDEF), sent[2]
+assert sent[3][1][0x10] == struct.pack("<Q", 0x3F), sent[3]
+assert sent[4][1][1] == struct.pack("<Q", q.EVENTS) and sent[4][1][0x10] == b"MHAL", sent[4]
+class BadLoc(RegLoc):
+    def call(self, msg, body=b"", ind=None, timeout=5.0):
+        self.sent.append((msg, {}))
+        return q.parse_tlvs(q.tlv(2, struct.pack("<HH", 1, 3))), None
+try:
+    q.Daemon("/nonexistent", False, False, sysblock=root, loc=BadLoc(False)).register_events()
+    raise AssertionError("another error is not retried")
+except RuntimeError as e:
+    assert "(3)" in str(e), e
+
+# SVs in TLV 0x11 (29-byte entries), where the engine leaves 0x10 out
+def sv29(system, svid, status, el, az, snr):
+    return struct.pack("<IIHBIBfffB", 0xFB, system, svid, 0, status, 2, el, az, snr, 0)
+raw = q.tlv(1, b"\0") + q.tlv(0x11, bytes([2]) + sv29(1, 18, 3, 53.2, 120, 30) + sv29(5, 70, 2, 10, 5, 0))
+assert [(s[0], s[1], s[2]) for s in q.parse_svs(q.parse_tlvs(raw))] == [(1, 18, 3), (5, 70, 2)], q.parse_svs(q.parse_tlvs(raw))
 print("ok")
 EOF
 grep -c 'OMAMOBILE_GNSS_SYSBLOCK' lib/omamobile-gnss-qmi-loc >/dev/null &&
@@ -165,6 +208,7 @@ grep -c 'OMAMOBILE_GNSS_SYSBLOCK' lib/omamobile-gnss-qmi-loc >/dev/null &&
 grep -c '^    d = Daemon(args.fifo, dev\["ENGINE_UNLOCK"\], user\["INJECT_TIME"\])$' lib/omamobile-gnss-qmi-loc >/dev/null ||
   fail "the daemon reads the real sysfs"
 echo "ok - ENGINE_UNLOCK clears the lock only while modemst1, modemst2, fsg and fsc read ro 1"
+echo "ok - a named registration where the engine refuses a bare one, and SVs from TLV 0x11"
 
 # The start script: with the device's qmi-loc.conf it execs the daemon, and
 # its --stop and --stopped do nothing (SIGTERM ends the session).
