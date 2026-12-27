@@ -35,6 +35,12 @@ grep -q 'SENSORS_PERSIST_REG' 0005-hexagonrpcd-fix-descriptor-lifetimes-and-the-
   && pass "patches serve the registry's parent directory writable" \
   || fail "registry write patches missing"
 
+grep -q 'hexagonfs_mapped_rw_ops' 0010-hexagonrpcd-write-only-the-registry-never-follow-its.patch \
+  && grep -q 'O_NOFOLLOW' 0010-hexagonrpcd-write-only-the-registry-never-follow-its.patch \
+  && grep -q '^-static const struct sns_registry_property sns_registry_properties' 0010-hexagonrpcd-write-only-the-registry-never-follow-its.patch \
+  && pass "only the registry is writable, without following links; no built-in properties" \
+  || fail "0010 registry-only writes or property table removal missing"
+
 grep -q '"sns_registry"' 0006-hexagonrpcd-serve-the-sns_registry-interface-with-a-.patch \
   && grep -q '/sensors/properties' 0008-hexagonrpcd-sns_registry-read-the-answers-from-the-d.patch \
   && pass "sns_registry answers from DIR/sensors/properties" \

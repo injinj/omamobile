@@ -11,7 +11,9 @@
 # SM8475 rewrites its registry while it starts, which 0.5.0 serves read-only,
 # and asks the sns_registry local interface for Android properties. 0008 reads
 # those answers from DIR/sensors/properties. 0009 is omamobile's sns_reg_version
-# and ssc_hw_rev mapping, rebased. Back to a release once one carries them.
+# and ssc_hw_rev mapping, rebased. 0010 makes the registry the only writable
+# tree, opened with O_NOFOLLOW, and drops 0006's built-in property table.
+# Back to a release once one carries them.
 
 pkgname=hexagonrpc
 _commit=598b591ae9da6a6cfe2ca5ea78998019ca6395ea
@@ -31,7 +33,8 @@ _patches=(0001-hexagonfs-add-create-write-truncate-unlink-and-renam.patch
           0006-hexagonrpcd-serve-the-sns_registry-interface-with-a-.patch
           0007-hexagonrpcd-line-buffer-stdout.patch
           0008-hexagonrpcd-sns_registry-read-the-answers-from-the-d.patch
-          0009-rpcd_builder-map-sns_reg_version-and-ssc_hw_rev.patch)
+          0009-rpcd_builder-map-sns_reg_version-and-ssc_hw_rev.patch
+          0010-hexagonrpcd-write-only-the-registry-never-follow-its.patch)
 source=("$pkgname-$_commit.tar.gz::https://github.com/linux-msm/hexagonrpc/archive/$_commit.tar.gz"
         hexagonrpc.sysusers
         60-hexagonrpc.rules
@@ -47,7 +50,8 @@ sha256sums=('05181d130f1e3a3f4c368be606a627562f7abd972c5efff92a21d66d35a2fe51'
             'b95f28889767d38cbabd67a973570f45e74274675d39757a631b8feb93f91f4e'
             'c272328a5d2011da13ab530e9daefbb2453cc981515cfd15c39e33ae88fafcee'
             '7cd6442b8a40347bab05fac2e318d48a3b6537ed36483cc936ee659232d4bebb'
-            '236cec79273031c2d0979c761cf329e2c164fc5cc9fa8daf8a99f350eba28b2b')
+            '236cec79273031c2d0979c761cf329e2c164fc5cc9fa8daf8a99f350eba28b2b'
+            'dac5453cd2ef57b902f033d1d66c14a6b50513e9f4df2351fd35fce49cfbb168')
 
 prepare() {
   cd "$pkgname-$_commit"
