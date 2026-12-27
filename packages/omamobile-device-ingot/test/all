@@ -16,7 +16,22 @@ grep -qF 90-ingot-wsa-soundwire-pm.rules PKGBUILD
 grep -qF SOLANA-SAGA-tplg.bin PKGBUILD
 grep -q "^Syntax 4" ucm/Qualcomm/sm8450/SOLANA-SAGA/SOLANA-SAGA.conf
 grep -qF 'KERNEL=="3250000.soundwire", ATTR{power/control}="on"' 90-ingot-wsa-soundwire-pm.rules
+grep -qF '$startdir/topology/SOLANA-SAGA.m4' PKGBUILD
+grep -qF "DEVICE_SG_ADD(audioreach/subgraph-device-display-port-playback.m4, \`DISPLAY_PORT_RX_0'" topology/SOLANA-SAGA.m4
+grep -qF "MultiMedia5, stream4.logger1" topology/SOLANA-SAGA.m4
+grep -qF "Control \"iface=CARD,name='DP0 Jack'\"" ucm/Qualcomm/sm8450/SOLANA-SAGA/HiFi.conf
+grep -qF "PlaybackPCM \"hw:\${CardId},4\"" ucm/Qualcomm/sm8450/SOLANA-SAGA/HiFi.conf
 echo ok audio
+bash -n omamobile-dock-mode
+! ./omamobile-dock-mode bogus 2> /dev/null
+grep -qF '$startdir/omamobile-dock-mode' PKGBUILD
+grep -qF 'systemctl --user stop omamobile-osk-guard.service' omamobile-dock-mode
+bash -n chromium-dock
+grep -qF '$startdir/chromium-dock" "$pkgdir/usr/local/bin/chromium"' PKGBUILD
+grep -qF 'exec /usr/bin/chromium "$@"' chromium-dock
+grep -qF 'omamobile-dock-mode/chromium-flags' chromium-dock
+grep -qF 'omamobile-dock-mode/chromium-flags' omamobile-dock-mode || grep -qF 'state/chromium-flags' omamobile-dock-mode
+echo ok dock-mode
 bash -n omamobile-bt-addr
 ! ./omamobile-bt-addr foo 2> /dev/null
 grep -q "^ExecStart=/usr/bin/omamobile-bt-addr %i\$" omamobile-bt-addr@.service
