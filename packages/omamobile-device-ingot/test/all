@@ -9,7 +9,7 @@ echo ok wrapper
 grep -qF 'KERNEL=="sd[a-h]", MODE="0000"' 10-omamobile-storage.rules
 grep -qF '$startdir/10-omamobile-storage.rules' PKGBUILD
 ! grep -qE "boot-success|mark-slot|/dev/mem" PKGBUILD
-! grep -qE "^ *ln -s .*(modem|ModemManager|boot-success)" PKGBUILD
+! grep -qE "^ *ln -s .*boot-success" PKGBUILD
 echo ok storage
 grep -qF "ucm/Qualcomm/sm8450/SOLANA-SAGA/{SOLANA-SAGA,HiFi}.conf" PKGBUILD
 grep -qF 90-ingot-wsa-soundwire-pm.rules PKGBUILD
@@ -41,6 +41,37 @@ for f in omamobile-bt-addr omamobile-bt-addr@.service 80-omamobile-bt-addr.rules
 grep -qF "systemd-id128 machine-id --app-specific=" omamobile-bt-addr
 ! grep -qF "sha256sum /etc/machine-id" omamobile-bt-addr
 echo ok bluetooth
+bash -n omamobile-ingot-modem
+! ./omamobile-ingot-modem bogus 2> /dev/null
+grep -q "^ExecStart=/usr/bin/rmtfs -r -o /var/lib/omamobile/modem-efs -v\$" omamobile-ingot-rmtfs.service
+! grep -E "^ExecStart=.*rmtfs.*( -P| -s)" omamobile-ingot-rmtfs.service
+grep -q "^ExecStart=/usr/bin/omamobile-ingot-modem efs-init\$" omamobile-ingot-modem-efs.service
+grep -q "^ExecStart=/usr/bin/omamobile-ingot-modem start\$" omamobile-ingot-modem.service
+! grep -q "^ExecStop" omamobile-ingot-modem.service
+grep -qF 'dd if="$dev" of="$efs/$file.new"' omamobile-ingot-modem
+for u in omamobile-ingot-modem-efs omamobile-ingot-rmtfs omamobile-ingot-modem omamobile-ingot-sim-watch; do grep -q "ConditionPathExists=!/etc/omamobile/modem.disable" $u.service; done
+grep -q "^ExecStartPre=/usr/bin/modprobe rmtfs_mem\$" omamobile-ingot-rmtfs.service
+grep -q "^TimeoutStartSec=" omamobile-ingot-modem.service
+grep -q "^present_pins=(133 137)$" omamobile-ingot-modem
+grep -q "no-atr-received" omamobile-ingot-modem
+grep -qF "((++empty >= 2)) && break 2" omamobile-ingot-modem
+grep -qF -- "--dms-set-operating-mode=online" omamobile-ingot-modem
+grep -qF "session-type=primary-gw-provisioning,activate=yes" omamobile-ingot-modem
+grep -qE "modemmanager libqmi networkmanager mobile-broadband-provider-info$" PKGBUILD
+grep -qF "hexagonrpc libssc iio-sensor-proxy e2fsprogs util-linux)" PKGBUILD
+for f in efs_init present_pullup first_usim sim session watch modem_rproc start; do grep -q "^$f() {\$" omamobile-ingot-modem; done
+grep -qF "ENV{ID_MM_PORT_IGNORE}=\"1\"" 79-omamobile-ingot-mm.rules
+grep -qF "\$startdir/79-omamobile-ingot-mm.rules" PKGBUILD
+grep -q "^auto-config=true$" omamobile-cellular.nmconnection
+! grep -q "^apn=" omamobile-cellular.nmconnection
+grep -q "^type=gsm$" omamobile-cellular.nmconnection
+grep -qF 'install -Dm600 "$startdir/omamobile-cellular.nmconnection"' PKGBUILD
+grep -qF /usr/lib/NetworkManager/system-connections/omamobile-cellular.nmconnection PKGBUILD
+grep -q "^ExecStart=/usr/bin/omamobile-ingot-modem watch$" omamobile-ingot-sim-watch.service
+grep -q "^BindsTo=omamobile-ingot-modem.service$" omamobile-ingot-sim-watch.service
+grep -qF 'ln -s ../omamobile-ingot-sim-watch.service' PKGBUILD
+! sed -n '/^watch() {$/,/^}$/p' omamobile-ingot-modem | grep -qE "present_pullup|power-off|/dev/mem"
+echo ok modem
 bash -n omamobile-ingot-sensors
 ! ./omamobile-ingot-sensors bogus 2> /dev/null
 grep -q "^ExecStart=/usr/bin/omamobile-ingot-sensors init\$" omamobile-ingot-sensors.service
@@ -66,3 +97,6 @@ grep -q "^ExecStop=/usr/bin/omamobile-ingot-rtc save\$" omamobile-ingot-rtc.serv
 grep -qF 'ENV{SYSTEMD_WANTS}+="omamobile-ingot-rtc.service"' 82-omamobile-ingot-rtc.rules
 for f in omamobile-ingot-rtc 82-omamobile-ingot-rtc.rules omamobile-ingot-rtc-save.timer; do grep -qF "$f" PKGBUILD; done
 echo ok rtc
+grep -qx "ENGINE_UNLOCK=1" qmi-loc.conf
+grep -qF '"$pkgdir/usr/share/omamobile/gnss/qmi-loc.conf"' PKGBUILD
+echo ok gnss
