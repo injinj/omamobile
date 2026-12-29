@@ -3,7 +3,7 @@
 pkgname=omamobile-device-ingot
 pkgver=$(cat "${startdir:-.}/version")
 pkgrel=1
-pkgdesc="Omamobile support for the Solana Saga (ingot): reboot-to-fastboot, USB networking, the storage guard in Arch, loudspeakers, a Bluetooth address, the sensors, wall time from the RTC, DisplayPort audio, a docked-mode test helper and firmware dependencies"
+pkgdesc="Omamobile support for the Solana Saga (ingot): reboot-to-fastboot, USB networking, the storage guard in Arch, loudspeakers, a Bluetooth address, the sensors, wall time from the RTC, opt-in Wi-Fi wake from suspend, DisplayPort audio, a docked-mode test helper and firmware dependencies"
 arch=(aarch64)
 url="https://github.com/omamobile/omamobile"
 license=(MIT)
@@ -13,6 +13,7 @@ license=(MIT)
 # files (ADSP, GPU zap shader, Bluetooth rampatch and NVM, Wi-Fi board data)
 # come from tools/extract-vendor-firmware -d ingot, into firmware/updates.
 # bluez-utils: btmgmt, for the Bluetooth address (omamobile-bt-addr).
+# iw: the Wi-Fi wake triggers (omamobile-ingot-wowlan).
 # qrtr, tqftpserv: the remote processors' QRTR name service and file server.
 # The modem is left out until its SIM card-detect pull-up is in the device
 # tree (device/ingot/FIRMWARE.md, "The SIM").
@@ -20,7 +21,7 @@ license=(MIT)
 # e2fsprogs (debugfs) and util-linux (losetup): omamobile-ingot-sensors reads
 # the sensor tree from the phone's own partitions, read only.
 depends=(alsa-ucm-conf bash bluez-utils python systemd linux-firmware-qcom linux-firmware-atheros
-         tqftpserv qrtr hexagonrpc libssc iio-sensor-proxy e2fsprogs util-linux)
+         iw tqftpserv qrtr hexagonrpc libssc iio-sensor-proxy e2fsprogs util-linux)
 makedepends=(alsa-utils m4)
 # AudioReach topology macros (BSD-3-Clause) for the topology: the SM8450
 # HDK one (same WSA macro and WSA883x amplifiers) plus DisplayPort RX 0,
@@ -109,6 +110,16 @@ package() {
   done
   install -Dm644 "$startdir/82-omamobile-ingot-rtc.rules" \
     "$pkgdir/usr/lib/udev/rules.d/82-omamobile-ingot-rtc.rules"
+  # Suspend is suspend-to-idle: deep sleep returns at once on the Saga.
+  install -Dm644 "$startdir/sleep.conf.d/10-omamobile.conf" \
+    "$pkgdir/usr/lib/systemd/sleep.conf.d/10-omamobile.conf"
+  # Wi-Fi wake from suspend, armed when the phy registers if the owner
+  # listed a server in /etc/omamobile/wowlan-tcp-sources.
+  install -Dm755 "$startdir/omamobile-ingot-wowlan" "$pkgdir/usr/bin/omamobile-ingot-wowlan"
+  install -Dm644 "$startdir/omamobile-ingot-wowlan@.service" \
+    "$pkgdir/usr/lib/systemd/system/omamobile-ingot-wowlan@.service"
+  install -Dm644 "$startdir/83-omamobile-ingot-wowlan.rules" \
+    "$pkgdir/usr/lib/udev/rules.d/83-omamobile-ingot-wowlan.rules"
   install -Dm644 "$startdir/LICENSE" \
     "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
   # Enable sshd, networkd and the sensors.

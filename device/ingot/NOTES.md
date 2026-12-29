@@ -30,6 +30,37 @@ CONTRIBUTING §3.1 entry. The kernel: branch
 [`ingot`](https://github.com/injinj/linux-omamobile/tree/ingot) of the
 contributor's linux-omamobile fork, `CONFIG` fragment in `kernel.config`.
 
+## 2026-12-27: suspend, and waking over Wi-Fi
+
+Kernel `7.3.0-rc6-ingot-gd6286c9023e2`, NetworkManager 1.58.1, the files of
+omamobile-device-ingot 0.5.1 installed by hand.
+
+- [V] **PSCI deep suspend doesn't sleep.** It is the kernel's default here
+  (`/sys/power/mem_sleep` reads `s2idle [deep]`), but it returns about
+  50 ms after the CPUs go down, with no wake IRQ recorded.
+- [V] **Suspend-to-idle does**, and wakes on the RTC and the power key. The
+  package makes it systemd's sleep.
+- [V] **Wi-Fi can wake the phone from s2idle.** With a WoWLAN trigger set,
+  ath11k keeps the WCN6855 powered and associated and matches packets in
+  its firmware. The wake arrives as a PCIe PME on the root port, not on the
+  WAKE# GPIO. The PCI function and its root port both need
+  `power/wakeup` set to `enabled`; the default is `disabled`.
+- [V] Without a trigger, ath11k powers the chip off for suspend and loads
+  its firmware again on resume, and only the power key woke the phone.
+- [V] **The trigger must be set before logind announces the sleep.**
+  NetworkManager otherwise deauthenticates first. system-sleep hooks run
+  after that, so a udev rule arms it when the phy appears.
+- [V] End to end: a line sent over an open TCP connection 35 s into the
+  sleep woke the phone, and the process had it about 1 s later. Its reply
+  reached the server.
+- [V] NetworkManager takes the device down and up again after a WoWLAN
+  resume, about 9 s here. The connection survived it.
+- Off by default. To turn it on, list the servers that may wake the phone
+  in `/etc/omamobile/wowlan-tcp-sources`, for example `192.0.2.10 443` for
+  an ntfy server (`omamobile-ingot-wowlan` has the format).
+- Open: the battery cost of staying associated, which needs one night with
+  it on and one with it off, both off the charger.
+
 ## 2026-12-25: USB 3, plug orientation and moisture detection
 
 Kernel `7.3.0-rc6-ingot-g75abb79f872a`, omamobile-device-ingot 0.4.7.
