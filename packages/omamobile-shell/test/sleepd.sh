@@ -175,6 +175,12 @@ echo 216 >"$t/wake_irq"; watch 700 OMAMOBILE_SLEEP_NET_GRACE=12
 second=$(sed -n 's/^systemctl suspend at //p' "$t/log" | sed -n 2p)
 first=$(first_at)
 ((second - (first + 600) >= 12 && second - (first + 600) <= 15)) || fail "OMAMOBILE_SLEEP_NET_GRACE sets the network grace (slept at $second)"
+# Bluetooth's wake line on the Pixels is called host_wake (hci_bcm): not Wi-Fi, the short grace.
+reset; printf ' 217:          1          0  gpa6   6 Edge      host_wake\n' >>"$t/proc/interrupts"
+echo 217 >"$t/wake_irq"; watch 700
+second=$(sed -n 's/^systemctl suspend at //p' "$t/log" | sed -n 2p)
+first=$(first_at)
+((second - (first + 600) >= 5 && second - (first + 600) <= 8)) || fail "a Bluetooth wake keeps the 5 s grace (resumed at $((first + 600)), slept at $second)"
 # A power-key wake lights the screen: no sleep after it.
 reset; printf 'echo 0 >"%s"; echo true >"%s"\n' "$t/sys/class/backlight/panel/bl_power" "$t/dpms" >"$t/on_resume"; watch 700
 [[ $(suspends) == 1 ]] || fail "a wake that lit the screen stays awake"

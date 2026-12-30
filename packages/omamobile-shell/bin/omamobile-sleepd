@@ -152,7 +152,7 @@ no_resume() { local v=; read -r v 2>/dev/null <"$sys/power/suspend_stats/success
 
 # The wake came from the network: the Wi-Fi's PCIe link (PME) or a WLAN
 # wake line, by its IRQ's name in /proc/interrupts (wake_reason's text).
-net_wake() { [[ $1 == *"PCIe PME"* || $1 =~ (wlan|WLAN|wifi|WIFI|host_wake) ]]; }
+net_wake() { [[ $1 == *"PCIe PME"* || $1 =~ (wlan|WLAN|wifi|WIFI) ]]; }
 
 wake_reason() {
   local irq name
