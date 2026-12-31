@@ -1,0 +1,15 @@
+[Unit]
+Description=OnePlus 13 audio: ADSP audio PD, AudioReach and the sound card
+After=systemd-udevd.service systemd-modules-load.service omamobile-dodge-vendor.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/omamobile-dodge-audio
+ExecStartPost=/usr/bin/amixer -q -c OnePlusdodge cset name="SECONDARY_MI2S_RX Audio Mixer MultiMedia1" 1
+ExecStartPost=/usr/bin/amixer -q -c OnePlusdodge cset name="Left Amp Volume" 703
+ExecStartPost=/usr/bin/amixer -q -c OnePlusdodge cset name="Right Amp Volume" 703
+TimeoutStartSec=120
+
+[Install]
+WantedBy=multi-user.target

@@ -3,20 +3,59 @@
 pkgname=omamobile-device-dodge
 pkgver=$(cat "${startdir:-.}/version")
 pkgrel=1
-pkgdesc="Omamobile support for the OnePlus 13 (dodge): reboot-to-fastboot and USB networking"
+pkgdesc="Omamobile support for the OnePlus 13 (dodge): reboot-to-fastboot, USB networking, touch, the speakers and microphones, rotation, suspend and a clean power-off when the battery is empty"
 arch=(aarch64)
 url="https://github.com/omamobile/omamobile"
 license=(MIT)
-depends=(bash systemd)
+# linux-firmware-qcom: the GPU microcode (qcom/gen80000_*).
+# mesa 26.3.3: the first here that knows this Adreno 830 (chip 0xffff44050001);
+# omamobile's own 26.2.4 leaves the desktop on llvmpipe.
+# fastrpc: adsprpcd_audiopd, the ADSP's audio process.
+# libssc, iio-sensor-proxy: the accelerometer, behind the ADSP.
+# erofs-utils, e2fsprogs (debugfs), python: omamobile-dodge-vendor reads the
+# phone's own partitions, read only.
+depends=(bash systemd python linux-firmware-qcom "mesa>=1:26.3.3" vulkan-freedreno
+         alsa-ucm-conf alsa-utils fastrpc libssc iio-sensor-proxy erofs-utils e2fsprogs)
+makedepends=(m4 meson ninja linux-api-headers)
+# AudioReach topology macros (BSD-3-Clause), for topology/OnePlus-dodge.m4.
+_art=592149f12d1606ba905f4a70dfa4d436c3aac160
+# hexagonrpcd at the commit the dodge patch was tested with. Private to this
+# package and linked statically: packages/hexagonrpc is another version.
+_hex=da7a3742ab8d5273a281b70ee11f16fb2cb6a690
+source=("audioreach-topology-$_art.tar.gz::https://github.com/linux-msm/audioreach-topology/archive/$_art.tar.gz"
+        "hexagonrpc-$_hex.tar.gz::https://github.com/linux-msm/hexagonrpc/archive/$_hex.tar.gz")
+sha256sums=(75c497d5671adbd55be69602c25dd0727f697352707780100448f50c663180e0
+            651ab53dcf92a2766ba6ec42cac2ccdbd67382da5211b14c5fa33b618153c435)
+
+prepare() {
+  cd "$srcdir/hexagonrpc-$_hex"
+  patch -Np1 -F0 -i "$startdir/sensors/hexagonrpc-da7a374-omamobile.patch"
+  # Upstream asks for a shared library whatever default_library says
+  sed -i -e 's/= shared_library(/= static_library(/' -e '/soversion/d' libhexagonrpc/meson.build
+}
 
 build() {
   # Same syscall as device/dodge/initramfs/reboot-to.c. No libc.
   gcc -nostdlib -static -ffreestanding -fno-stack-protector \
     -fno-asynchronous-unwind-tables -Oz \
     -o "$srcdir/reboot-to" "$startdir/reboot-to.c"
+
+  # The kernel loads qcom/sm8750/OnePlus-dodge-tplg.bin
+  cd "$srcdir/audioreach-topology-$_art"
+  m4 -I . "$startdir/audio/OnePlus-dodge.m4" > "$srcdir/OnePlus-dodge.conf"
+  alsatplg -c "$srcdir/OnePlus-dodge.conf" -o "$srcdir/OnePlus-dodge-tplg.bin"
+
+  cd "$srcdir"
+  arch-meson "hexagonrpc-$_hex" hexbuild
+  meson compile -C hexbuild
+  # It must run without a libhexagonrpc on the phone
+  if readelf -d hexbuild/hexagonrpcd/hexagonrpcd | grep 'NEEDED.*libhexagonrpc'; then
+    return 1
+  fi
 }
 
 package() {
+  local units="$pkgdir/usr/lib/systemd/system" u f
   install -Dm755 "$srcdir/reboot-to" "$pkgdir/usr/local/bin/reboot-to"
   install -Dm755 "$startdir/reboot" "$pkgdir/usr/local/bin/reboot"
   install -Dm644 "$startdir/20-usb-gadget.network" \
@@ -33,11 +72,68 @@ package() {
   ln -s /dev/null "$pkgdir/etc/systemd/system/systemd-firstboot.service"
   install -Dm644 "$startdir/omamobile-mirrorlist" \
     "$pkgdir/etc/pacman.d/omamobile-mirrorlist"
+  # The touch panel's driver doesn't load by itself
+  install -Dm644 "$startdir/synaptics-touch.conf" \
+    "$pkgdir/usr/lib/modules-load.d/omamobile-dodge-touch.conf"
+
+  # What the sound and the sensors need from the phone's own partitions,
+  # built there once. None of it is in this package.
+  install -Dm755 "$startdir/omamobile-dodge-vendor" "$pkgdir/usr/bin/omamobile-dodge-vendor"
+  install -Dm644 "$startdir/omamobile-dodge-vendor.service" "$units/omamobile-dodge-vendor.service"
+
+  # Sound: topology, UCM profile, and the start order (ADSP audio process,
+  # then the AudioReach modules and the card)
+  install -Dm644 "$srcdir/OnePlus-dodge-tplg.bin" \
+    "$pkgdir/usr/lib/firmware/qcom/sm8750/OnePlus-dodge-tplg.bin"
+  install -Dm644 "$srcdir/audioreach-topology-$_art/LICENSE.BSD-3-Clause" \
+    "$pkgdir/usr/share/licenses/$pkgname/LICENSE.audioreach-topology"
+  install -Dm644 -t "$pkgdir/usr/share/alsa/ucm2/OnePlus/dodge" \
+    "$startdir"/audio/ucm2/OnePlus/dodge/{OnePlus-dodge,HiFi}.conf
+  install -d "$pkgdir/usr/share/alsa/ucm2/conf.d/sm8750"
+  ln -s ../../OnePlus/dodge/OnePlus-dodge.conf \
+    "$pkgdir/usr/share/alsa/ucm2/conf.d/sm8750/OnePlus-dodge.conf"
+  install -Dm644 "$startdir/audio/60-dodge-speaker-volume.conf" \
+    "$pkgdir/usr/share/wireplumber/wireplumber.conf.d/60-dodge-speaker-volume.conf"
+  install -Dm644 "$startdir/audio/omamobile-dodge-audio.conf" \
+    "$pkgdir/usr/lib/modprobe.d/omamobile-dodge-audio.conf"
+  install -Dm755 "$startdir/audio/omamobile-dodge-audio" "$pkgdir/usr/bin/omamobile-dodge-audio"
+  install -Dm644 "$startdir/audio/omamobile-dodge-audio.service" "$units/omamobile-dodge-audio.service"
+  install -Dm644 "$startdir/audio/adsprpcd_audiopd-dodge.conf" \
+    "$units/adsprpcd_audiopd.service.d/dodge.conf"
+
+  # Rotation: the accelerometer behind the ADSP
+  install -Dm755 "$srcdir/hexbuild/hexagonrpcd/hexagonrpcd" \
+    "$pkgdir/usr/lib/omamobile-dodge/hexagonrpcd"
+  install -Dm644 "$startdir/sensors/omamobile-dodge-sensors.service" \
+    "$units/omamobile-dodge-sensors.service"
+  install -Dm644 "$startdir/sensors/81-omamobile-dodge-sensors.rules" \
+    "$pkgdir/usr/lib/udev/rules.d/81-omamobile-dodge-sensors.rules"
+  install -Dm644 "$startdir/sensors/iio-sensor-proxy-dodge.conf" \
+    "$units/iio-sensor-proxy.service.d/dodge.conf"
+  install -Dm755 "$startdir/sensors/omamobile-autorotate" "$pkgdir/usr/bin/omamobile-autorotate"
+  install -Dm644 "$startdir/sensors/omamobile-autorotate.service" \
+    "$pkgdir/usr/lib/systemd/user/omamobile-autorotate.service"
+  install -d "$pkgdir/usr/lib/systemd/user/graphical-session.target.wants"
+  ln -s ../omamobile-autorotate.service \
+    "$pkgdir/usr/lib/systemd/user/graphical-session.target.wants/omamobile-autorotate.service"
+
+  # Power: suspend-to-idle only, and an empty battery
+  install -Dm644 "$startdir/power/10-omamobile.conf" \
+    "$pkgdir/usr/lib/systemd/sleep.conf.d/10-omamobile.conf"
+  install -Dm644 "$startdir/power/omamobile-dodge-sleep.conf" \
+    "$pkgdir/usr/lib/tmpfiles.d/omamobile-dodge-sleep.conf"
+  install -Dm644 "$startdir/power/50-omamobile-dodge.conf" \
+    "$pkgdir/etc/UPower/UPower.conf.d/50-omamobile-dodge.conf"
+  install -Dm755 "$startdir/power/omamobile-battery-guard" "$pkgdir/usr/bin/omamobile-battery-guard"
+  install -Dm644 "$startdir/power/omamobile-battery-guard.service" \
+    "$units/omamobile-battery-guard.service"
+
   install -Dm644 "$startdir/LICENSE" \
     "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
-  # Enable sshd and networkd. Nothing else starts.
-  local wants="$pkgdir/usr/lib/systemd/system/multi-user.target.wants"
-  install -d "$wants"
-  ln -s ../systemd-networkd.service "$wants/systemd-networkd.service"
-  ln -s ../sshd.service "$wants/sshd.service"
+  # What starts at boot
+  install -d "$units/multi-user.target.wants"
+  for u in systemd-networkd sshd omamobile-dodge-vendor omamobile-dodge-audio \
+           omamobile-dodge-sensors omamobile-battery-guard; do
+    ln -s "../$u.service" "$units/multi-user.target.wants/$u.service"
+  done
 }

@@ -1,0 +1,21 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# Clean power-off at 2 % or less, only when no charger is connected.
+#   omamobile-battery-guard [--check]    (PS: another sysfs folder, for tests)
+PS=${PS:-/sys/class/power_supply}
+state() {
+  local cap s o plugged=0
+  cap=$(cat "$PS/qcom-battmgr-bat/capacity" 2>/dev/null)
+  [[ $cap =~ ^[0-9]+$ ]] || { echo unknown; return; }
+  for s in qcom-battmgr-usb qcom-battmgr-wls; do
+    o=$(cat "$PS/$s/online" 2>/dev/null); [[ ${o:-0} != 0 ]] && plugged=1
+  done
+  if ((plugged)); then echo plugged; elif ((cap <= 2)); then echo empty; else echo ok; fi
+}
+[[ ${1:-} == --check ]] && { state; exit; }
+n=0
+while sleep 10; do
+  # Three readings in a row, so one bad value can't power the phone off
+  if [[ $(state) == empty ]]; then n=$((n + 1)); else n=0; fi
+  ((n < 3)) || { echo "battery at 2 % or less and unplugged: powering off"; systemctl poweroff; exit; }
+done

@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MIT
+[Unit]
+Description=Power off cleanly when the battery is empty and unplugged
+
+[Service]
+ExecStart=/usr/bin/omamobile-battery-guard
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

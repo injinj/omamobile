@@ -1,0 +1,36 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# Pack the OnePlus 13 (dodge) boot chain: tools/dodge-chain with this
+# phone's stage 2 command line and DTB options.
+#
+#   device/dodge/pack-chain           (from the omamobile checkout)
+#
+# Environment:
+#   LIVE_DTB  the phone's live FDT, for stage 2's memory map (required; it
+#             differs between phones with 12, 16 and 24 GB)
+#   BUILD     the directory holding linux-omamobile and out-dodge
+#   KERNEL_DIR, KERNEL_OUT, SRC_DIR (with system/tools/mkbootimg), CLANG
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+repo=$(cd "$here/../.." && pwd)
+BUILD=${BUILD:-$(cd "$repo/.." && pwd)}
+KERNEL_DIR=${KERNEL_DIR:-$BUILD/linux-omamobile}
+KERNEL_OUT=${KERNEL_OUT:-$BUILD/out-dodge}
+: "${LIVE_DTB:?set LIVE_DTB to the live FDT of the phone}"
+: "${SRC_DIR:?set SRC_DIR to a tree with system/tools/mkbootimg}"
+
+export PATH="${CLANG:+$CLANG:}$KERNEL_OUT/scripts/dtc:$PATH"
+exec env -u IMAGE \
+  CHAINLOAD_DIR="$here/chainload" \
+  KERNEL_DIR="$KERNEL_DIR" \
+  STAGE2_OUT="$KERNEL_OUT" \
+  STAGE2_DTB_IN="$KERNEL_OUT/arch/arm64/boot/dts/qcom/sm8750-oneplus-dodge.dtb" \
+  LIVE_DTB="$LIVE_DTB" \
+  DTB_OPTS="splash fb" \
+  SLOT_SUFFIX=_b \
+  STAGE2_CMDLINE="rdinit=/init clk_ignore_unused pd_ignore_unused panic=10 console=tty0 omamobile.ufs-probe" \
+  SRC_DIR="$SRC_DIR" \
+  ALPINE_DL="${ALPINE_DL:-$BUILD/work/downloads/alpine}" \
+  JOBS="${JOBS:-$(nproc)}" \
+  "$repo/tools/dodge-chain" pack

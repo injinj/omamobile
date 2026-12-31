@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+[Unit]
+Description=OnePlus 13: sensor files and amplifier settings from the phone's own partitions
+After=local-fs.target systemd-udevd.service
+Before=omamobile-dodge-audio.service omamobile-dodge-sensors.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/omamobile-dodge-vendor init
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target

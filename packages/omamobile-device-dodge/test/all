@@ -1,9 +1,54 @@
-#!/bin/sh
+#!/bin/bash
 # SPDX-License-Identifier: MIT
-set -eu
+set -euo pipefail
 cd "$(dirname "$0")/.."
 cmp reboot-to.c ../../device/dodge/initramfs/reboot-to.c
 cmp reboot ../../device/dodge/reboot
 sh -n reboot
 echo ok wrapper
+cmp audio/OnePlus-dodge.m4 ../../device/dodge/audio/OnePlus-dodge.m4
+diff -r audio/ucm2 ../../device/dodge/audio/ucm2
+cmp sensors/hexagonrpc-da7a374-omamobile.patch ../../device/dodge/sensors/hexagonrpc-da7a374-omamobile.patch
 echo ok sources
+bash -n audio/omamobile-dodge-audio
+bash -n power/omamobile-battery-guard
+python3 -c 'import ast,sys; [ast.parse(open(f).read(), f) for f in sys.argv[1:]]' omamobile-dodge-vendor
+echo ok scripts
+
+t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
+mkdir -p "$t"/ps/qcom-battmgr-{bat,usb,wls}
+guard() {  # CAPACITY USB WIRELESS EXPECTED
+  echo "$1" > "$t/ps/qcom-battmgr-bat/capacity"
+  echo "$2" > "$t/ps/qcom-battmgr-usb/online"; echo "$3" > "$t/ps/qcom-battmgr-wls/online"
+  got=$(PS=$t/ps bash power/omamobile-battery-guard --check)
+  [[ $got == "$4" ]] || { echo "battery guard: $1 % usb=$2 wls=$3 gave $got, not $4"; exit 1; }
+}
+guard 2 0 0 empty; guard 0 0 0 empty; guard 3 0 0 ok; guard 1 1 0 plugged; guard 1 0 1 plugged; guard x 0 0 unknown
+echo ok battery guard
+
+# A made-up ACF: four tables of two registers, and a damaged one
+python3 - "$t" <<'P'
+import struct, sys
+from pathlib import Path
+t = Path(sys.argv[1]); blobs = []; ents = b""
+at = 0x44 + 4 * 64
+for dev in (0, 1):
+    for prof in (0, 10):
+        body = bytearray(60 + 8)
+        body[20:27] = b"AW88461"
+        struct.pack_into("<I", body, 56, 2)
+        struct.pack_into("<4H", body, 60, 6, dev + 1 << 10, 0xFF, 1)
+        b = struct.pack("<I", sum(body)) + bytes(body)
+        ents += struct.pack("<I16s4H4I", 0, b"", dev, 0, 0, prof, 4, len(b), at + sum(map(len, blobs)), 0).ljust(64, b"\0")
+        blobs.append(b)
+head = struct.pack("<I", 0xA15F908).ljust(0x34, b"\0") + struct.pack("<4I", 256, 4, 0x44, 1)
+good = head + ents + b"".join(blobs)
+(t / "good.acf").write_bytes(good)
+(t / "bad.acf").write_bytes(good[:-1] + b"\x55")
+P
+mkdir "$t/fw" "$t/none"
+python3 omamobile-dodge-vendor acf "$t/good.acf" "$t/fw"
+[[ $(find "$t/fw" -type f | wc -l) == 4 && $(od -An -tx1 "$t/fw/aw882308-35.bin") == " 06 00 00 08" ]] || { echo "ACF: wrong tables"; exit 1; }
+! python3 omamobile-dodge-vendor acf "$t/bad.acf" "$t/none" 2>/dev/null || { echo "ACF: took a damaged file"; exit 1; }
+[[ -z $(ls -A "$t/none") ]] || { echo "ACF: wrote tables from a damaged file"; exit 1; }
+echo ok amplifier tables

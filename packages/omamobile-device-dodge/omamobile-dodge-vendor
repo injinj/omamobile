@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Build what the OnePlus 13 needs from its own Android partitions, once.
+
+  omamobile-dodge-vendor init          on the phone, as root
+  omamobile-dodge-vendor acf FILE DIR  only the amplifier tables, from a file
+
+Every partition is only read:
+  super (vendor_a, odm_a)  sensor configuration, odm's aw882xx_acf.bin
+  persist                  the sensor registry, with the factory calibration
+  dsp_a                    the ADSP libraries
+Results, which stay on the phone:
+  /var/lib/omamobile/sensors/dodge   the tree hexagonrpcd serves to the ADSP
+  /usr/lib/firmware/aw882308-*.bin   the amplifiers' register tables; without
+                                     them the speakers are silent
+"""
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path("/var/lib/omamobile/sensors/dodge")
+FIRMWARE = Path("/usr/lib/firmware")
+TABLES = [f"aw882308-{a}{p}.bin" for a in ("34", "35") for p in ("", "-receiver")]
+
+
+def part(name):
+    for d in Path("/sys/class/block").iterdir():
+        uevent = d / "uevent"
+        if (d / "partition").exists() and f"PARTNAME={name}" in uevent.read_text().splitlines():
+            return f"/dev/{d.name}"
+    sys.exit(f"no {name} partition")
+
+
+def lp_extents(dev, want):
+    """(byte offset, byte count) of each linear extent of a logical partition."""
+    with open(dev, "rb") as f:
+        f.seek(4096)
+        if struct.unpack("<I", f.read(4))[0] != 0x616C4467:
+            sys.exit(f"{dev}: no LP geometry")
+        base = 4096 + 2 * 4096
+        f.seek(base)
+        h = f.read(256)
+        magic, _, _, hsize = struct.unpack_from("<IHHI", h)
+        if magic != 0x414C5030:
+            sys.exit(f"{dev}: no LP metadata")
+        size = struct.unpack_from("<I", h, 44)[0]
+        po, pn, ps = struct.unpack_from("<III", h, 80)
+        eo, en, es = struct.unpack_from("<III", h, 92)
+        f.seek(base + hsize)
+        t = f.read(size)
+    for i in range(pn):
+        e = t[po + i * ps:po + (i + 1) * ps]
+        if e[:36].split(b"\0")[0].decode() != want:
+            continue
+        first, count = struct.unpack_from("<II", e, 40)
+        out = []
+        for j in range(first, first + count):
+            sectors, kind, start, _ = struct.unpack_from("<QIQI", t, eo + j * es)
+            if kind != 0:
+                sys.exit(f"{want}: not a linear extent")
+            out.append((start * 512, sectors * 512))
+        return out
+    sys.exit(f"no {want} in {dev}")
+
+
+def unpack(dev, name, tmp):
+    """A read-only copy of an erofs logical partition's files."""
+    img = tmp / f"{name}.img"
+    with open(dev, "rb") as src, open(img, "wb") as dst:
+        for off, left in lp_extents(dev, name):
+            src.seek(off)
+            while left:
+                b = src.read(min(left, 1 << 22))
+                if not b:
+                    sys.exit(f"{name}: short read")
+                dst.write(b)
+                left -= len(b)
+    out = tmp / name
+    subprocess.run(["fsck.erofs", f"--extract={out}", str(img)], check=True,
+                   stdout=subprocess.DEVNULL)
+    img.unlink()
+    return out
+
+
+def rdump(dev, path, dest):
+    """Copy a folder out of an unmounted ext4 partition (debugfs only reads)."""
+    dest.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["debugfs", "-R", f"rdump {path} {dest}", dev], check=True,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    got = dest / Path(path).name
+    if not got.is_dir():
+        sys.exit(f"{dev} has no {path}")
+    return got
+
+
+def acf(path, out):
+    """Awinic's ACF as the driver's tables: little-endian u16 (register, value)."""
+    d = Path(path).read_bytes()
+    size, num, off, ver = struct.unpack_from("<4I", d, 0x34)
+    if struct.unpack_from("<I", d)[0] != 0xA15F908 or ver != 1 or size != num * 64:
+        sys.exit(f"{path}: not an ACF file of the known version")
+    made = []
+    for i in range(num):
+        _, _, dev, _, _, prof, kind, n, p, _ = struct.unpack_from("<I16s4H4I", d, off + i * 64)
+        b = d[p:p + n]
+        if kind != 4 or dev not in (0, 1) or prof not in (0, 10) or len(b) != n:
+            sys.exit(f"{path}: entry {i} is not a speaker or receiver table")
+        if struct.unpack_from("<I", b)[0] != sum(b[4:]) & 0xFFFFFFFF or b[24:31] != b"AW88461":
+            sys.exit(f"{path}: entry {i} is damaged or for another chip")
+        cnt = struct.unpack_from("<I", b, 60)[0]
+        if 64 + cnt * 4 != n:
+            sys.exit(f"{path}: entry {i} has the wrong length")
+        regs = dict(struct.unpack_from("<2H", b, 64 + 4 * k) for k in range(cnt))
+        regs.pop(0xFF, None)
+        if regs[6] >> 10 & 3 != dev + 1:
+            sys.exit(f"{path}: entry {i} is for the other channel")
+        name = f"aw882308-{0x34 + dev:02x}{'-receiver' if prof else ''}.bin"
+        made.append((name, b"".join(struct.pack("<2H", r, v) for r, v in regs.items())))
+    if sorted(n for n, _ in made) != sorted(TABLES):
+        sys.exit(f"{path}: expected {len(TABLES)} tables")
+    for name, data in made:
+        new = Path(out) / f".{name}.new"
+        new.write_bytes(data)
+        new.chmod(0o644)
+        new.replace(Path(out) / name)
+
+
+def init():
+    # The Wi-Fi driver asks for the M3 image under this name; next boot
+    hw = FIRMWARE / "ath12k/WCN7860/hw2.0"
+    if (hw / "m3.bin").exists() and not (hw / "phy_ucode20.elf").exists():
+        shutil.copyfile(hw / "m3.bin", hw / "phy_ucode20.elf")
+    need_tables = not all((FIRMWARE / t).exists() for t in TABLES)
+    need_tree = not (ROOT / ".complete").exists()
+    if not need_tables and not need_tree:
+        print("already built")
+        return
+    os.umask(0o077)
+    ROOT.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=ROOT.parent) as t:
+        tmp = Path(t)
+        sup = part("super")
+        odm = unpack(sup, "odm_a", tmp)
+        if need_tables:
+            acf(odm / "firmware/aw882xx_acf.bin", FIRMWARE)
+            print("amplifier tables written")
+        if not need_tree:
+            return
+        vendor = unpack(sup, "vendor_a", tmp)
+        new = tmp / "tree"
+        for d in ("sensors/config", "dsp", "socinfo"):
+            (new / d).mkdir(parents=True)
+        cfg = new / "sensors/config"
+        shutil.copytree(vendor / "etc/sensors/config", cfg, dirs_exist_ok=True)
+        shutil.copytree(odm / "etc/sensor/config", cfg, dirs_exist_ok=True)
+        conf = (vendor / "etc/sensors/sns_reg_config").read_text()
+        (new / "sensors/sns_reg.conf").write_text("".join(
+            "file=config=/vendor/etc/sensors/config" + line[len("file=config=/odm/etc/sensor/config"):]
+            if line.startswith("file=config=/odm/etc/sensor/config") else line
+            for line in conf.splitlines(keepends=True)))
+        shutil.copytree(rdump(part("persist"), "/sensors/registry/registry", tmp / "p"),
+                        new / "sensors/registry")
+        shutil.copytree(rdump(part("dsp_a"), "/adsp", tmp / "d"), new / "dsp/adsp")
+        # Stock values: this kernel has no socinfo for the ADSP to read
+        for k, v in dict(hw_platform="MTP", soc_id="618", platform_subtype="0",
+                         platform_subtype_id="0", platform_version="65536",
+                         revision="1.0").items():
+            (new / "socinfo" / k).write_text(v)
+        (new / ".complete").touch()
+        shutil.rmtree(ROOT, ignore_errors=True)
+        new.rename(ROOT)
+        print(f"sensor tree: {len(list((ROOT / 'sensors/registry').iterdir()))} registry files, "
+              f"{len(list((ROOT / 'sensors/config').iterdir()))} configs")
+
+
+if sys.argv[1:] == ["init"]:
+    init()
+elif len(sys.argv) == 4 and sys.argv[1] == "acf":
+    acf(sys.argv[2], sys.argv[3])
+else:
+    sys.exit("Usage: omamobile-dodge-vendor init | acf FILE DIR")

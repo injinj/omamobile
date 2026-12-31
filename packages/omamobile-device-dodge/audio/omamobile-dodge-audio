@@ -1,0 +1,26 @@
+#!/bin/bash
+# OnePlus 13 audio: start the ADSP audio PD first, then load the AudioReach
+# modules and the card. If q6apm probes before the audio PD has its heap,
+# APM_CMD_GET_SPF_STATE (1001021) times out and there is no usable card.
+# Reduced from omamobile device/dodge/audio/audio-bringup.sh for a kernel with
+# a full modules tree. The modules are blacklisted from autoload in
+# /usr/lib/modprobe.d/omamobile-dodge-audio.conf so this is the only place that loads them.
+# Never unload the card or q6apm-dai once the topology is in: it oopses.
+set -u
+log() { echo "dodge-audio: $*"; }
+adsp() { local r; for r in /sys/class/remoteproc/remoteproc*; do [ "$(cat "$r/name")" = adsp ] && cat "$r/state"; done; }
+for _ in $(seq 60); do [ "$(adsp)" = running ] && [ -e /dev/fastrpc-adsp-secure ] && break; sleep 0.5; done
+[ "$(adsp)" = running ] || { log "ADSP not running"; exit 1; }
+systemctl start adsprpcd_audiopd.service || exit 1
+ready() {
+  local inv; inv=$(systemctl show -p InvocationID --value adsprpcd_audiopd.service)
+  [ -n "$inv" ] && journalctl -q -o cat _SYSTEMD_INVOCATION_ID="$inv" | grep -q 'opened handle.*createstaticpd:audiopd'
+}
+for _ in $(seq 40); do ready && break; sleep 0.5; done
+ready || { log "audio PD did not come up"; exit 1; }
+for m in snd_q6apm q6prm q6prm_clocks q6apm_dai q6apm_lpass_dais snd_soc_aw882308 snd_soc_lpass_rx_macro snd_soc_lpass_tx_macro snd_soc_lpass_va_macro snd_soc_wcd939x soundwire_qcom snd_soc_sc8280xp; do
+  modprobe "$m" || log "modprobe $m failed"
+done
+for _ in $(seq 40); do grep -q OnePlusdodge /proc/asound/cards && break; sleep 0.5; done
+cat /proc/asound/cards
+grep -q OnePlusdodge /proc/asound/cards

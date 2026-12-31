@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+# The rotation lock tile in quick settings turns this unit on and off.
+[Unit]
+Description=Rotate the screen with the phone
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/omamobile-autorotate
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target
