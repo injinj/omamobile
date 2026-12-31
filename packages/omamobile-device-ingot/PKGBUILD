@@ -16,12 +16,14 @@ license=(MIT)
 # iw: the Wi-Fi wake triggers (omamobile-ingot-wowlan).
 # qrtr, tqftpserv: the remote processors' QRTR name service and file server.
 # rmtfs, modemmanager: the modem (omamobile-ingot-modem); libqmi: qmicli,
-# which sets it online and activates the SIM session.
+# which sets it online and activates the SIM session. packages/modemmanager's
+# 1.24.2-2.3 has the fixes for two crashes with multiplexed (rmnet) data: at
+# the second data connection, and at stop with data on.
 # hexagonrpc, libssc, iio-sensor-proxy: the sensors on the SLPI;
 # e2fsprogs (debugfs) and util-linux (losetup): omamobile-ingot-sensors reads
 # the sensor tree from the phone's own partitions, read only.
 depends=(alsa-ucm-conf bash bluez-utils python systemd linux-firmware-qcom linux-firmware-atheros
-         iw tqftpserv qrtr rmtfs modemmanager libqmi networkmanager mobile-broadband-provider-info
+         iw tqftpserv qrtr rmtfs "modemmanager>=1.24.2-2.3" libqmi networkmanager mobile-broadband-provider-info
          hexagonrpc libssc iio-sensor-proxy e2fsprogs util-linux)
 optdepends=('omamobile-gnss: GPS through the modem (QMI LOC)')
 makedepends=(alsa-utils m4)
