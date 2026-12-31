@@ -71,6 +71,9 @@ grep -q "^ExecStart=/usr/bin/omamobile-ingot-modem watch$" omamobile-ingot-sim-w
 grep -q "^BindsTo=omamobile-ingot-modem.service$" omamobile-ingot-sim-watch.service
 grep -qF 'ln -s ../omamobile-ingot-sim-watch.service' PKGBUILD
 ! sed -n '/^watch() {$/,/^}$/p' omamobile-ingot-modem | grep -qE "present_pullup|power-off|/dev/mem"
+grep -q "^ExecStart=$" modemmanager-quick-resume.conf
+grep -q "^ExecStart=/usr/bin/ModemManager --test-quick-suspend-resume$" modemmanager-quick-resume.conf
+grep -qF '"$startdir/modemmanager-quick-resume.conf"' PKGBUILD
 echo ok modem
 bash -n omamobile-ingot-sensors
 ! ./omamobile-ingot-sensors bogus 2> /dev/null

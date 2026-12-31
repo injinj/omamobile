@@ -102,6 +102,9 @@ package() {
     install -Dm644 "$startdir/$u.service" "$pkgdir/usr/lib/systemd/system/$u.service"
   done
   install -Dm644 "$startdir/79-omamobile-ingot-mm.rules" "$pkgdir/usr/lib/udev/rules.d/79-omamobile-ingot-mm.rules"
+  # ModemManager keeps the modem through suspend.
+  install -Dm644 "$startdir/modemmanager-quick-resume.conf" \
+    "$pkgdir/usr/lib/systemd/system/ModemManager.service.d/10-omamobile-quick-resume.conf"
   # Mobile data: a carrier-neutral NetworkManager profile (APN from the SIM).
   install -Dm600 "$startdir/omamobile-cellular.nmconnection" \
     "$pkgdir/usr/lib/NetworkManager/system-connections/omamobile-cellular.nmconnection"

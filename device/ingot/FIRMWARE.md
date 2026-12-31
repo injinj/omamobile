@@ -97,6 +97,11 @@ From packages, not from the phone:
   with the present pins unbiased and no session (sim-missing); `systemctl
   restart omamobile-ingot-modem` (or `omamobile-ingot-modem sim` with
   ModemManager stopped) brings it back. Nothing does that by itself yet.
+- **ModemManager must keep the modem through suspend.** The MPSS stays on
+  while the SoC sleeps. By default ModemManager drops the modem for suspend
+  and its scan after the resume doesn't find the QRTR port again, so the
+  modem disappears. `10-omamobile-quick-resume.conf` starts it with
+  `--test-quick-suspend-resume`.
 - **It boots in "shutting-down".** The start step sets it online.
 - **The SIM present pins need a pull-up.** The modem muxes GPIO 133
   (`uim0_present`, slot 1) and 137 (`uim1_present`, slot 2) with no bias,
