@@ -24,9 +24,9 @@ will on slot B. Its slot B is not active: an earlier
 `fastboot --set-active=b` on this phone hung part way and left the GPT half
 switched (the slot attribute bits changed, the per-slot partition type GUIDs
 not), and the bootloader then refused every image until the table was
-repaired by hand.
-An install on slot B with stock kept on slot A waits for this device's
-CONTRIBUTING §3.1 entry. The kernel: branch
+repaired by hand. On a second Saga with stock kept on slot A, slot B, its
+mark (`SLOT_B_MARK`, CONTRIBUTING §3.1) and the way back to stock were
+measured on 2026-12-26 (below). The kernel: branch
 [`ingot`](https://github.com/injinj/linux-omamobile/tree/ingot) of the
 contributor's linux-omamobile fork, `CONFIG` fragment in `kernel.config`.
 
@@ -60,6 +60,93 @@ omamobile-device-ingot 0.5.1 installed by hand.
   an ntfy server (`omamobile-ingot-wowlan` has the format).
 - Open: the battery cost of staying associated, which needs one night with
   it on and one with it off, both off the charger.
+
+## 2026-12-26: slot B on a stock Saga, and the slot mark
+
+The measurements for this device's [CONTRIBUTING](../../CONTRIBUTING.md)
+§3.1 entry, asked for on #1667, on a second Saga: stock Android 14
+(`UKQ1.240227.165`) on slot A, bootloader `c32r.y45r.aa33378840`, unlocked,
+`snapshot-update-status` none. The boot image was the chain image from this
+branch's commit `1ab7a381` with kernel `7.3.0-rc6-ingot-gd6286c9023e2`,
+packed for this phone (its live FDT's memory node is the same as on the two
+other Sagas; stage 1 compared it at boot). Only `boot_b` was flashed;
+`vendor_boot_b`, `dtbo_b` and Android's `userdata` were left as they were,
+so stage 2 held in the initramfs with SSH (`userdata` is not an ext4 root).
+`tools/mark-slot-b` ran with `SLOT_B_MARK` set in a local copy of this
+descriptor, before this entry was in the tree: the slot flags after a mark
+can only be measured by making one. Its owner typed the go-ahead.
+
+**`sde`'s GPT**, read from Linux through a private node (`dd`, read-only):
+4096-byte sectors, 1572864 of them (last LBA 1572863), 96 entries of 128
+bytes. The primary header is at LBA 1 with entries from LBA 2, the backup
+entries from LBA 1572859 with their header at 1572863; each header's
+`PartitionEntryLBA` reads 2 and 1572859, so the two entry arrays are
+separate. `boot_b` is `sde41`, entry 40, at byte 1024 of LBA 3 and of LBA
+1572860. Setting its bit 54 therefore changes LBA 1, 3, 1572860 and
+1572863. The bit layout is Qualcomm's (priority bits 48-49, active 50,
+retries 51-53, successful 54, unbootable 55), and `fastboot getvar
+slot-successful:b` read `yes` after the write, so this bootloader reads bit
+54 the same way.
+
+**Slot flags at each step** (`fastboot getvar all`, plus the GPT read from
+Linux where fastboot could not be reached; successful / unbootable / retries):
+
+| Step | Current | Slot A | Slot B |
+| --- | --- | --- | --- |
+| Stock, before anything | a | yes / no / 6 | yes / yes / 6 |
+| After `fastboot boot` of the chain image (RAM only) | a | yes / no / 6 | yes / yes / 6 |
+| After `fastboot flash boot_b` | a | yes / no / 6 | no / no / 7 |
+| After `fastboot --set-active=b` (0.02 s) | b | yes / no / 6 | no / no / 7 |
+| After the first boot of B (GPT) | b | priority 3 to 2 | no / no / 6 |
+| After `tools/mark-slot-b --write` (GPT) | b | | yes / no / 6 |
+| After a restart of B (GPT; no retry spent) | b | | yes / no / 6 |
+| In fastboot by the buttons | b | yes / no / 6 | yes / no / 6 |
+| After `fastboot --set-active=a` | a | no / no / 7 | yes / no / 6 |
+| After stock booted on A | a | yes / no / 6 | yes / no / 6 |
+
+`--set-active=b` rewrote LBA 1, 2, 3, 1572859, 1572860 and 1572863: it
+swapped the partition type GUIDs of all 27 `_a`/`_b` pairs and moved the
+active bit, and both copies stayed valid and equal. This is the step that
+hung part way on the first Saga. The mark then changed exactly its four
+sectors and only `boot_b`'s bit 54. CRCs: entries `0xc070fe77` (stock),
+`0x975368b2` (after `--set-active=b`), `0x7909b0b4` (after the mark);
+primary header `0x122039a5`, `0xe18b50e5`, `0x409c1110`; backup header
+`0xd0ef4947`, `0x23442007`, `0x825361f2`. `set-active` rewrites all three,
+so the tool checks the live values, not these.
+
+**The way back** is from fastboot, by the buttons (hold Volume Down +
+Power): `fastboot --set-active=a`, then `fastboot reboot`. Stock booted and
+marked slot A successful itself on its first boot. From the running system,
+`reboot-to bootloader` does not reach fastboot on this phone (see below), so
+the buttons are the reliable way in.
+
+**If the table is damaged.** Both slots' `abl` are on `sde` (`sde10`,
+`sde38`). While one copy is valid the bootloader still starts:
+`tools/mark-slot-b` writes one pair and reads it back before it touches the
+other, and keeps the four old sectors on the laptop
+(`~/android/reference/ingot/mark-slot-b-sde/`), so a cut cable leaves one copy
+valid and the next run offers to finish the write or put the old sectors
+back. A table the bootloader refuses but still loads `abl` from (the first
+Saga after its half-done `--set-active`) came back with `fastboot flash
+partition:4` of both copies saved read-only from a stock Saga, on
+2026-12-24. With neither copy valid there is no fastboot: only Qualcomm's
+emergency download mode (EDL, `05c6:9008`), with a programmer for this
+phone. Copies of `sde`'s LBA 0-5 and 1572858-1572863 at each step, with
+SHA-256 sums, are kept off the repository because they hold the disk's GUIDs.
+
+**Seen on the way** (initramfs on slot B, not yet fixed):
+
+- `reboot-to bootloader` restarted into the active slot (stock Android on A,
+  then this image on B), never into fastboot.
+- BusyBox `reboot` does nothing in the initramfs (PID 1 is not BusyBox
+  init); `reboot -f` restarts at once.
+- After one boot of B the USB network link sent nothing (the host's receive
+  count stayed at 0) until `usb0` was taken down and up from the USB serial
+  shell (`ttyACM`); the RAM boot and the next restart of B were fine.
+- Stage 1 always passes `androidboot.slot_suffix=_b` (`slot_src=packed`),
+  even from slot A or a RAM boot, so `tools/mark-slot-b`'s slot-suffix check
+  passes on any Saga boot; its check that B is active and not unbootable in
+  the table is the one that holds here.
 
 ## 2026-12-25: USB 3, plug orientation and moisture detection
 
