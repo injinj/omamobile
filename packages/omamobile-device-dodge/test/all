@@ -28,6 +28,19 @@ bash -n dock/chromium-dock
 ! command -v luac > /dev/null || luac -p dock/device.lua
 echo ok scripts
 
+# Bluetooth address: made once, kept, and a bad one refused
+bt=$(mktemp -d)
+printf '#!/bin/sh\necho "$*" >> "%s/log"\necho "hci0 Set Public Address complete"\n' "$bt" > "$bt/btmgmt"
+chmod 755 "$bt/btmgmt"
+btaddr() { PATH=$bt:$PATH BT_ADDR_FILE=$bt/addr bluetooth/omamobile-dodge-bt-addr "$@"; }
+btaddr hci0 > /dev/null; one=$(cat "$bt/addr"); btaddr hci0 > /dev/null
+[[ $one =~ ^02(:[0-9A-F]{2}){5}$ && $one == "$(cat "$bt/addr")" ]]
+[[ $(grep -c "public-addr $one" "$bt/log") == 2 ]]
+echo 01:00:5E:00:53:01 > "$bt/addr"; ! btaddr hci0 2> /dev/null
+echo nonsense > "$bt/addr"; ! btaddr hci0 2> /dev/null
+rm -r "$bt"
+echo ok bluetooth address
+
 t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
 mkdir -p "$t"/ps/qcom-battmgr-{bat,usb,wls}
 guard() {  # CAPACITY USB WIRELESS EXPECTED

@@ -1,0 +1,35 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# Give the Bluetooth controller an address. The WCN7860 comes up without one,
+# "unconfigured", and BlueZ ignores it until one is set, at every boot.
+#   omamobile-dodge-bt-addr hciN   (started by udev, omamobile-dodge-bt-addr@.service)
+# The factory address is in the modem, which nothing here can ask for it. An
+# owner who knows it, from Android's settings, puts it in the file below;
+# otherwise a locally administered address is made once, from the machine id.
+set -euo pipefail
+hci=${1:?Usage: omamobile-dodge-bt-addr hciN}
+index=${hci#hci}
+[[ $index =~ ^[0-9]+$ ]] || { echo "not a controller: $hci" >&2; exit 1; }
+file=${BT_ADDR_FILE:-/var/lib/omamobile/bt-public-addr}
+if [[ ! -s $file ]]; then
+  id=$(echo "bluetooth $(cat /etc/machine-id)" | sha256sum | cut -c1-10)
+  mkdir -p "${file%/*}"
+  (umask 077; echo "02:${id:0:2}:${id:2:2}:${id:4:2}:${id:6:2}:${id:8:2}" | tr a-f A-F > "$file")
+fi
+addr=$(tr -d '[:space:]' < "$file")
+# Six octets, and not a group address
+[[ $addr =~ ^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$ ]] && (( (16#${addr:0:2} & 1) == 0 )) ||
+  { echo "bad address in $file" >&2; exit 1; }
+# hciN is there before its firmware is loaded, which takes 1.5 s, and only
+# then can it be given an address. Keep asking for 30 s.
+for _ in {1..60}; do
+  result=$(btmgmt --timeout 3 --index "$index" public-addr "$addr" < /dev/null 2>&1) || true
+  [[ $result == *"Set Public Address complete"* ]] && { echo "$hci has its address"; exit 0; }
+  # Set before, by this or by hand
+  if btmgmt --timeout 3 --index "$index" info < /dev/null 2>/dev/null | grep -qi "addr $addr "; then
+    echo "$hci had its address"; exit 0
+  fi
+  sleep 0.5
+done
+echo "$hci: $result" >&2
+exit 1

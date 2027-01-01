@@ -3,7 +3,7 @@
 pkgname=omamobile-device-dodge
 pkgver=$(cat "${startdir:-.}/version")
 pkgrel=1
-pkgdesc="Omamobile support for the OnePlus 13 (dodge): reboot-to-fastboot, USB networking, touch, the speakers and microphones, rotation, a docked mode, suspend and a clean power-off when the battery is empty"
+pkgdesc="Omamobile support for the OnePlus 13 (dodge): reboot-to-fastboot, USB networking, touch, the speakers and microphones, rotation, Bluetooth, a docked mode, suspend and a clean power-off when the battery is empty"
 arch=(aarch64)
 url="https://github.com/omamobile/omamobile"
 license=(MIT)
@@ -16,7 +16,7 @@ license=(MIT)
 # erofs-utils, e2fsprogs (debugfs), python: omamobile-dodge-vendor reads the
 # phone's own partitions, read only.
 depends=(bash systemd python linux-firmware-qcom "mesa>=1:26.3.3" vulkan-freedreno
-         alsa-ucm-conf alsa-utils jq fastrpc libssc iio-sensor-proxy swh-plugins erofs-utils e2fsprogs)
+         alsa-ucm-conf alsa-utils bluez-utils jq fastrpc libssc iio-sensor-proxy swh-plugins erofs-utils e2fsprogs)
 makedepends=(m4 meson ninja linux-api-headers)
 # AudioReach topology macros (BSD-3-Clause), for topology/OnePlus-dodge.m4.
 _art=592149f12d1606ba905f4a70dfa4d436c3aac160
@@ -134,6 +134,13 @@ package() {
   install -d "$pkgdir/usr/lib/systemd/user/graphical-session.target.wants"
   ln -s ../omamobile-autorotate.service \
     "$pkgdir/usr/lib/systemd/user/graphical-session.target.wants/omamobile-autorotate.service"
+
+  # Bluetooth: the controller has no address until it is given one
+  install -Dm755 "$startdir/bluetooth/omamobile-dodge-bt-addr" "$pkgdir/usr/bin/omamobile-dodge-bt-addr"
+  install -Dm644 "$startdir/bluetooth/omamobile-dodge-bt-addr@.service" \
+    "$units/omamobile-dodge-bt-addr@.service"
+  install -Dm644 "$startdir/bluetooth/80-omamobile-dodge-bt-addr.rules" \
+    "$pkgdir/usr/lib/udev/rules.d/80-omamobile-dodge-bt-addr.rules"
 
   # Power: suspend-to-idle only, and an empty battery
   install -Dm644 "$startdir/power/10-omamobile.conf" \
