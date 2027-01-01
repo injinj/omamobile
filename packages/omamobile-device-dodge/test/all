@@ -22,6 +22,10 @@ echo ok loudness
 bash -n audio/omamobile-dodge-audio
 bash -n power/omamobile-battery-guard
 python3 -c 'import ast,sys; [ast.parse(open(f).read(), f) for f in sys.argv[1:]]' omamobile-dodge-vendor
+bash -n dock/omamobile-dock-mode
+bash -n dock/chromium-dock
+! dock/omamobile-dock-mode bogus 2> /dev/null
+! command -v luac > /dev/null || luac -p dock/device.lua
 echo ok scripts
 
 t=$(mktemp -d); trap 'rm -rf "$t"' EXIT

@@ -3,7 +3,7 @@
 pkgname=omamobile-device-dodge
 pkgver=$(cat "${startdir:-.}/version")
 pkgrel=1
-pkgdesc="Omamobile support for the OnePlus 13 (dodge): reboot-to-fastboot, USB networking, touch, the speakers and microphones, rotation, suspend and a clean power-off when the battery is empty"
+pkgdesc="Omamobile support for the OnePlus 13 (dodge): reboot-to-fastboot, USB networking, touch, the speakers and microphones, rotation, a docked mode, suspend and a clean power-off when the battery is empty"
 arch=(aarch64)
 url="https://github.com/omamobile/omamobile"
 license=(MIT)
@@ -16,7 +16,7 @@ license=(MIT)
 # erofs-utils, e2fsprogs (debugfs), python: omamobile-dodge-vendor reads the
 # phone's own partitions, read only.
 depends=(bash systemd python linux-firmware-qcom "mesa>=1:26.3.3" vulkan-freedreno
-         alsa-ucm-conf alsa-utils fastrpc libssc iio-sensor-proxy swh-plugins erofs-utils e2fsprogs)
+         alsa-ucm-conf alsa-utils jq fastrpc libssc iio-sensor-proxy swh-plugins erofs-utils e2fsprogs)
 makedepends=(m4 meson ninja linux-api-headers)
 # AudioReach topology macros (BSD-3-Clause), for topology/OnePlus-dodge.m4.
 _art=592149f12d1606ba905f4a70dfa4d436c3aac160
@@ -112,6 +112,12 @@ package() {
   install -d "$pkgdir/usr/lib/systemd/user/default.target.wants"
   ln -s ../filter-chain.service \
     "$pkgdir/usr/lib/systemd/user/default.target.wants/filter-chain.service"
+
+  # Docked mode: on while a monitor is connected. The chromium wrapper comes
+  # before /usr/bin/chromium in PATH, like the reboot one.
+  install -Dm755 "$startdir/dock/omamobile-dock-mode" "$pkgdir/usr/bin/omamobile-dock-mode"
+  install -Dm755 "$startdir/dock/chromium-dock" "$pkgdir/usr/local/bin/chromium"
+  install -Dm644 "$startdir/dock/device.lua" "$pkgdir/usr/share/omamobile/hypr/device.lua"
 
   # Rotation: the accelerometer behind the ADSP
   install -Dm755 "$srcdir/hexbuild/hexagonrpcd/hexagonrpcd" \
