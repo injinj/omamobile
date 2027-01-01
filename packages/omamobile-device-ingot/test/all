@@ -57,7 +57,7 @@ grep -q "no-atr-received" omamobile-ingot-modem
 grep -qF "((++empty >= 2)) && break 2" omamobile-ingot-modem
 grep -qF -- "--dms-set-operating-mode=online" omamobile-ingot-modem
 grep -qF "session-type=primary-gw-provisioning,activate=yes" omamobile-ingot-modem
-grep -qE "modemmanager libqmi networkmanager mobile-broadband-provider-info$" PKGBUILD
+grep -qE "\"modemmanager>=1.24.2-2.3\" libqmi networkmanager mobile-broadband-provider-info$" PKGBUILD
 grep -qF "hexagonrpc libssc iio-sensor-proxy \"omamobile-autorotate>=0.2.10.1\" e2fsprogs util-linux)" PKGBUILD
 for f in efs_init present_pullup first_usim sim session watch modem_rproc start; do grep -q "^$f() {\$" omamobile-ingot-modem; done
 grep -qF "ENV{ID_MM_PORT_IGNORE}=\"1\"" 79-omamobile-ingot-mm.rules
