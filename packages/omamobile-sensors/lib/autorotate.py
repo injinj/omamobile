@@ -20,6 +20,11 @@ turns the screen back to portrait for the same reason. The shell's lock
 state is polled once a second only while the screen is not in plain
 portrait or an orientation is waiting.
 
+The accelerometer is released while the phone's own screen is off, so the
+sensor doesn't keep running while the phone sleeps; the screen's state (DRM's
+dpms of the DSI connector) is read once a second. Without such a connector
+the screen counts as on.
+
 A Hyprland config reload (a setting that ends in hyprctl reload) puts the
 monitor back to its configured transform: after Hyprland's configreloaded
 event the rotation is applied again.
@@ -27,6 +32,7 @@ event the rotation is applied again.
   omamobile-autorotate [--monitor NAME] [--dry-run]
 """
 import argparse
+import glob
 import json
 import os
 import signal
@@ -51,6 +57,18 @@ def log(msg):
 def lock_path():
     state = os.environ.get('XDG_STATE_HOME') or os.path.expanduser('~/.local/state')
     return os.path.join(state, 'omamobile', 'rotation-lock')
+
+
+def screen_off(sysfs='/sys'):
+    """True when the phone's own screen is off; False if that can't be told."""
+    states = []
+    for path in glob.glob(os.path.join(sysfs, 'class/drm/*-DSI-*/dpms')):
+        try:
+            with open(path) as f:
+                states.append(f.read().strip())
+        except OSError:
+            pass
+    return bool(states) and all(s != 'On' for s in states)
 
 
 def hyprctl(*args):
@@ -129,6 +147,8 @@ class Rotator:
         self.args = args
         self.bus = Gio.bus_get_sync(Gio.BusType.SESSION if args.session else Gio.BusType.SYSTEM, None)
         self.claimed = False
+        self.proxy = False      # the sensor proxy is there, with an accelerometer
+        self.dark = screen_off()
         self.current = None
         self.wanted = None      # the phone's orientation, applied once the shell unlocks
         self.lock_poll = 0      # GLib source id of the lock poll, 0 while idle
@@ -140,6 +160,7 @@ class Rotator:
         lock = Gio.File.new_for_path(lock_path())
         self.lock_monitor = lock.monitor_file(Gio.FileMonitorFlags.NONE, None)
         self.lock_monitor.connect('changed', lambda *a: self._update_claim())
+        GLib.timeout_add_seconds(1, self._screen_tick)
 
     def _call(self, method):
         try:
@@ -163,17 +184,28 @@ class Rotator:
         if not self._prop('HasAccelerometer'):
             log('the sensor proxy has no accelerometer')
             return
+        self.proxy = True
         self._update_claim()
 
     def _vanished(self, conn, name):
+        self.proxy = False
         self.claimed = False
 
+    def _screen_tick(self):
+        dark = screen_off()
+        if dark != self.dark:
+            self.dark = dark
+            self._update_claim()
+        return True
+
     def _update_claim(self):
+        if not self.proxy:
+            return
         locked = os.path.exists(lock_path())
-        if locked and self.claimed:
+        if (locked or self.dark) and self.claimed:
             self.claimed = not self._call('ReleaseAccelerometer')
-            log('rotation locked')
-        elif not locked and not self.claimed:
+            log('rotation locked' if locked else 'screen off')
+        elif not locked and not self.dark and not self.claimed:
             self.claimed = self._call('ClaimAccelerometer')
             if self.claimed:
                 self._rotate(self._prop('AccelerometerOrientation'))
