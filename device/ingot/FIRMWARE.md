@@ -144,9 +144,10 @@ Sensor Core: QRTR service 400 and the FastRPC node `/dev/fastrpc-sdsp`.
   (libssc 0.4.4 and iio-sensor-proxy 3.9 from ALARM), none on the ADSP.
 - **No extra rails.** Unlike the Galaxy Tab S8+, whose sensors needed two
   PMIC rails declared, the Saga's read without any.
-- **Not yet:** the accelerometer's mount matrix (libssc falls back to
-  identity), the gyroscope, barometer, SAR and hall sensor (libssc has no
-  support for them), and auto-rotate.
+- **Auto-rotate** is `omamobile-autorotate`, on by default; the udev rule's
+  `ACCEL_MOUNT_MATRIX` makes portrait upright "normal".
+- **Not yet:** the gyroscope, barometer, SAR and hall sensor (libssc has no
+  support for them).
 
 ## On the computer
 

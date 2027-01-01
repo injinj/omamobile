@@ -22,9 +22,10 @@ license=(MIT)
 # hexagonrpc, libssc, iio-sensor-proxy: the sensors on the SLPI;
 # e2fsprogs (debugfs) and util-linux (losetup): omamobile-ingot-sensors reads
 # the sensor tree from the phone's own partitions, read only.
+# omamobile-autorotate: turns the screen, from iio-sensor-proxy.
 depends=(alsa-ucm-conf bash bluez-utils python systemd linux-firmware-qcom linux-firmware-atheros
          iw tqftpserv qrtr rmtfs "modemmanager>=1.24.2-2.3" libqmi networkmanager mobile-broadband-provider-info
-         hexagonrpc libssc iio-sensor-proxy e2fsprogs util-linux)
+         hexagonrpc libssc iio-sensor-proxy "omamobile-autorotate>=0.2.10.1" e2fsprogs util-linux)
 optdepends=('omamobile-gnss: GPS through the modem (QMI LOC)')
 makedepends=(alsa-utils m4)
 # AudioReach topology macros (BSD-3-Clause) for the topology: the SM8450
@@ -149,6 +150,9 @@ package() {
   ln -s ../omamobile-ingot-sim-watch.service "$wants/omamobile-ingot-sim-watch.service"
   ln -s ../ModemManager.service "$wants/ModemManager.service"
   ln -s ../omamobile-ingot-sensors.service "$wants/omamobile-ingot-sensors.service"
+  install -d "$pkgdir/usr/lib/systemd/user/graphical-session.target.wants"
+  ln -s ../omamobile-autorotate.service \
+    "$pkgdir/usr/lib/systemd/user/graphical-session.target.wants/omamobile-autorotate.service"
   install -d "$pkgdir/usr/lib/systemd/system/timers.target.wants"
   ln -s ../omamobile-ingot-rtc-save.timer \
     "$pkgdir/usr/lib/systemd/system/timers.target.wants/omamobile-ingot-rtc-save.timer"
