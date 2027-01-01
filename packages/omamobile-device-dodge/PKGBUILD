@@ -11,11 +11,12 @@ license=(MIT)
 # mesa 26.3.3: the first here that knows this Adreno 830 (chip 0xffff44050001);
 # omamobile's own 26.2.4 leaves the desktop on llvmpipe.
 # fastrpc: adsprpcd_audiopd, the ADSP's audio process.
+# swh-plugins: the limiter for the speakers.
 # libssc, iio-sensor-proxy: the accelerometer, behind the ADSP.
 # erofs-utils, e2fsprogs (debugfs), python: omamobile-dodge-vendor reads the
 # phone's own partitions, read only.
 depends=(bash systemd python linux-firmware-qcom "mesa>=1:26.3.3" vulkan-freedreno
-         alsa-ucm-conf alsa-utils fastrpc libssc iio-sensor-proxy erofs-utils e2fsprogs)
+         alsa-ucm-conf alsa-utils fastrpc libssc iio-sensor-proxy swh-plugins erofs-utils e2fsprogs)
 makedepends=(m4 meson ninja linux-api-headers)
 # AudioReach topology macros (BSD-3-Clause), for topology/OnePlus-dodge.m4.
 _art=592149f12d1606ba905f4a70dfa4d436c3aac160
@@ -100,6 +101,14 @@ package() {
   install -Dm644 "$startdir/audio/omamobile-dodge-audio.service" "$units/omamobile-dodge-audio.service"
   install -Dm644 "$startdir/audio/adsprpcd_audiopd-dodge.conf" \
     "$units/adsprpcd_audiopd.service.d/dodge.conf"
+
+  # Louder without higher peaks: a high-pass filter and a limiter ahead of
+  # the speakers, in PipeWire's own filter-chain.service
+  install -Dm644 "$startdir/audio/60-dodge-speaker-loudness.conf" \
+    "$pkgdir/usr/share/pipewire/filter-chain.conf.d/60-dodge-speaker-loudness.conf"
+  install -d "$pkgdir/usr/lib/systemd/user/default.target.wants"
+  ln -s ../filter-chain.service \
+    "$pkgdir/usr/lib/systemd/user/default.target.wants/filter-chain.service"
 
   # Rotation: the accelerometer behind the ADSP
   install -Dm755 "$srcdir/hexbuild/hexagonrpcd/hexagonrpcd" \

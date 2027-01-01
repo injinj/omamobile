@@ -9,7 +9,14 @@ echo ok wrapper
 cmp audio/OnePlus-dodge.m4 ../../device/dodge/audio/OnePlus-dodge.m4
 diff -r audio/ucm2 ../../device/dodge/audio/ucm2
 cmp sensors/hexagonrpc-da7a374-omamobile.patch ../../device/dodge/sensors/hexagonrpc-da7a374-omamobile.patch
+cmp audio/60-dodge-speaker-volume.conf ../../device/dodge/audio/wireplumber/60-dodge-speaker-volume.conf
 echo ok sources
+# The speakers' level in the UCM profile is the cap the driver is given
+atten=$(sed -n 's/^options snd_soc_aw882308 min_atten=//p' audio/omamobile-dodge-audio.conf)
+((atten >= 192)) || { echo "min_atten $atten is louder than was tested"; exit 1; }
+max=$(grep -o "Amp Volume' [0-9]*" audio/ucm2/OnePlus/dodge/HiFi.conf | sort -t' ' -k3n | tail -1)
+[[ ${max##* } == $((1023 - atten)) ]] || { echo "UCM asks for ${max##* }, the cap is $((1023 - atten))"; exit 1; }
+echo ok loudness
 bash -n audio/omamobile-dodge-audio
 bash -n power/omamobile-battery-guard
 python3 -c 'import ast,sys; [ast.parse(open(f).read(), f) for f in sys.argv[1:]]' omamobile-dodge-vendor
