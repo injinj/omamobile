@@ -10,6 +10,8 @@ cmp audio/OnePlus-dodge.m4 ../../device/dodge/audio/OnePlus-dodge.m4
 diff -r audio/ucm2 ../../device/dodge/audio/ucm2
 cmp sensors/hexagonrpc-da7a374-omamobile.patch ../../device/dodge/sensors/hexagonrpc-da7a374-omamobile.patch
 cmp audio/60-dodge-speaker-volume.conf ../../device/dodge/audio/wireplumber/60-dodge-speaker-volume.conf
+cmp audio/61-dodge-monitor.conf ../../device/dodge/audio/wireplumber/61-dodge-monitor.conf
+grep -q HiFi__HDMI0__sink audio/61-dodge-monitor.conf
 echo ok sources
 # The speakers' level in the UCM profile is the cap the driver is given
 atten=$(sed -n 's/^options snd_soc_aw882308 min_atten=//p' audio/omamobile-dodge-audio.conf)

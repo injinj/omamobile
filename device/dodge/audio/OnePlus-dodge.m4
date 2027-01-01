@@ -4,6 +4,7 @@
 # Google-SC7180-WSA-Speakers-SEC-I2S-VA-DMIC-WCD-TX3.m4 (Copyright, Linaro Ltd, 2023).
 # Speakers: two smart amplifiers on Secondary MI2S (TLMM i2s1), playback on SD1.
 # Headset: WCD939x HPH over RX codec DMA 0 (USB-C analog), fed from MultiMedia1.
+# Monitor: DisplayPort over USB-C, fed from its own MultiMedia5.
 # Microphones: WCD939x ADCs over SoundWire TX into TX codec DMA 3, captured on MultiMedia3.
 # Build: m4 -I <audioreach-topology> OnePlus-dodge.m4 > OnePlus-dodge.conf
 #        alsatplg -c OnePlus-dodge.conf -o OnePlus-dodge-tplg.bin
@@ -22,6 +23,10 @@ dnl Capture MultiMedia3
 STREAM_SG_PCM_ADD(audioreach/subgraph-stream-capture.m4, FRONTEND_DAI_MULTIMEDIA3,
 	`S16_LE', 48000, 48000, 1, 2,
 	0x00004003, 0x00004003, 0x00006020, `110000')
+dnl Playback MultiMedia5 (DisplayPort RX 0 only)
+STREAM_SG_PCM_ADD(audioreach/subgraph-stream-vol-playback.m4, FRONTEND_DAI_MULTIMEDIA5,
+	`S16_LE', 48000, 48000, 2, 2,
+	0x0000400a, 0x0000400a, 0x000060A0, `110000')
 dnl Secondary MI2S Playback (speaker amplifiers). The amplifiers listen on
 dnl i2s1 data1 (gpio124), the DSP's SD1: on SD0 they never left the noise gate.
 DEVICE_SG_ADD(audioreach/subgraph-device-i2s-playback.m4, `Secondary', SECONDARY_MI2S_RX,
@@ -38,10 +43,17 @@ DEVICE_SG_ADD(audioreach/subgraph-device-codec-dma-capture.m4, `TX_CODEC_DMA_TX_
 	`S16_LE', 48000, 48000, 1, 2,
 	LPAIF_INTF_TYPE_RXTX, CODEC_INTF_IDX_TX3, 0, DATA_FORMAT_FIXED_POINT,
 	0x00004009, 0x00004009, 0x00006090)
+dnl DisplayPort RX 0 Playback (monitor on the USB-C port)
+DEVICE_SG_ADD(audioreach/subgraph-device-display-port-playback.m4, `DISPLAY_PORT_RX_0', DISPLAY_PORT_RX_0,
+	`S16_LE', 48000, 48000, 2, 2,
+	0, 0, 0, DATA_FORMAT_FIXED_POINT,
+	0x0000400b, 0x0000400b, 0x000060B0, `DISPLAY_PORT_RX_0')
 dnl
 STREAM_DEVICE_PLAYBACK_MIXER(SECONDARY_MI2S_RX, ``SECONDARY_MI2S_RX'', ``MultiMedia1'')
 STREAM_DEVICE_PLAYBACK_ROUTE(SECONDARY_MI2S_RX, ``SECONDARY_MI2S_RX Audio Mixer'', ``MultiMedia1, stream0.logger1'')
 STREAM_DEVICE_PLAYBACK_MIXER(RX_CODEC_DMA_RX_0, ``RX_CODEC_DMA_RX_0'', ``MultiMedia1'')
 STREAM_DEVICE_PLAYBACK_ROUTE(RX_CODEC_DMA_RX_0, ``RX_CODEC_DMA_RX_0 Audio Mixer'', ``MultiMedia1, stream0.logger1'')
+STREAM_DEVICE_PLAYBACK_MIXER(DISPLAY_PORT_RX_0, ``DISPLAY_PORT_RX_0'', ``MultiMedia5'')
+STREAM_DEVICE_PLAYBACK_ROUTE(DISPLAY_PORT_RX_0, ``DISPLAY_PORT_RX_0 Audio Mixer'', ``MultiMedia5, stream4.logger1'')
 STREAM_DEVICE_CAPTURE_MIXER(FRONTEND_DAI_MULTIMEDIA3, ``TX_CODEC_DMA_TX_3'')
 STREAM_DEVICE_CAPTURE_ROUTE(FRONTEND_DAI_MULTIMEDIA3, ``MultiMedia3 Mixer'', ``TX_CODEC_DMA_TX_3, device120.logger1'')

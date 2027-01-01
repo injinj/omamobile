@@ -95,6 +95,9 @@ package() {
     "$pkgdir/usr/share/alsa/ucm2/conf.d/sm8750/OnePlus-dodge.conf"
   install -Dm644 "$startdir/audio/60-dodge-speaker-volume.conf" \
     "$pkgdir/usr/share/wireplumber/wireplumber.conf.d/60-dodge-speaker-volume.conf"
+  # Sound goes to a connected monitor
+  install -Dm644 "$startdir/audio/61-dodge-monitor.conf" \
+    "$pkgdir/usr/share/wireplumber/wireplumber.conf.d/61-dodge-monitor.conf"
   install -Dm644 "$startdir/audio/omamobile-dodge-audio.conf" \
     "$pkgdir/usr/lib/modprobe.d/omamobile-dodge-audio.conf"
   install -Dm755 "$startdir/audio/omamobile-dodge-audio" "$pkgdir/usr/bin/omamobile-dodge-audio"
