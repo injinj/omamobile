@@ -63,8 +63,8 @@ From packages, not from the phone:
 - **Bluetooth has no address of its own.** The controller comes up
   unconfigured with either NVM. The chainloaded kernel sees neither ABL's
   command line nor a serial, so `omamobile-bt-addr@hciN` (device package)
-  sets a locally administered address made once from the machine id, kept in
-  `/etc/bluetooth/ingot-bdaddr`.
+  sets a locally administered address made once from an app-specific
+  machine id, kept in `/etc/bluetooth/ingot-bdaddr`.
 - **Not copied:** `*.jsn` (the kernel's `qcom_pd_mapper` covers SM8475:
   the results boot had none on the phone) and the vendor partition (it
   lives inside `super`, and nothing above needs it). tqftpserv refuses the
@@ -73,7 +73,9 @@ From packages, not from the phone:
 
 ## The modem
 
-`omamobile-device-ingot` (0.3.2 on) runs it, as on dodge:
+The contributor's local `omamobile-device-ingot` (0.3.2 on) runs it, as on
+dodge. These units are not in the tree: the SIM pull-up belongs in the
+device tree first.
 
 - **EFS is served from copies.** `omamobile-ingot-modem-efs` copies
   `modemst1`, `modemst2`, `fsg` and `fsc` once (dd, read only) into

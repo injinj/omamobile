@@ -19,8 +19,9 @@ listed by libcamera all pass.
 
 Which slot: the test phone runs the chain image from **slot A**, its
 owner's choice on a phone whose stock build was to be replaced, with stage 1
-forwarding `_b` to stage 2, so stage 2, the guard and `push` all act as they
-will on slot B. Its slot B is not active: an earlier
+forwarding `_b` to stage 2, so stage 2 and the guard act as they will on
+slot B. `bin/omamobile flash` and `push` refuse this boot method, so
+`boot_b` has no writer in the tree yet. Its slot B is not active: an earlier
 `fastboot --set-active=b` on this phone hung part way and left the GPT half
 switched (the slot attribute bits changed, the per-slot partition type GUIDs
 not), and the bootloader then refused every image until the table was
@@ -67,7 +68,7 @@ Kernel `7.3.0-rc6-ingot-g75abb79f872a`, omamobile-device-ingot 0.4.7.
   only reports it: with detection on and `moisture_detected` at 1, the
   link stayed at 10 Gbit/s and VBUS stayed on. qcom_battmgr now exposes
   `moisture_detection` and `moisture_detected`; omamobile-device-ingot
-  0.4.7 boots with detection off (`usb_moisture_detection=0`).
+  0.4.7, a local build, booted with detection off (`usb_moisture_detection=0`).
 - [I] The Thunderbolt hosts drive SBU for their sideband, which is what
   the moisture check senses; the AMD port did not trip it in the same
   test.
